@@ -10,7 +10,7 @@
         "city": "Moscow",
         "gender": "female",
         "status": "single",
-        "goal": "dating"
+        "goal": "relationship"
     },
     {
         "user_id": "283bf5b8-2d33-463a-aaba-7455ef71f64b",
@@ -23,7 +23,7 @@
         "city": "Saint Petersburg",
         "gender": "male",
         "status": "single",
-        "goal": "dating"
+        "goal": "relationship"
     },
     {
         "user_id": "90c7665d-30da-4b21-864c-0d358de0d2d4",
@@ -48,8 +48,8 @@
         "tracks": "Skinny Love;Shape of You",
         "city": "Yekaterinburg",
         "gender": "female",
-        "status": "single",
-        "goal": "dating"
+        "status": "taken",
+        "goal": "casual"
     },
     {
         "user_id": "85d83e75-378b-4fee-8992-358dbaadddb4",
@@ -63,5 +63,32 @@
         "gender": "male",
         "status": "single",
         "goal": "friendship"
+    },
+    # Новые данные для проверки apply_rules:
+    {
+        "user_id": "e4a9f798-33fc-4de8-9f74-efb78d3a9c5f",
+        "age": 26,
+        "latitude": 55.75,
+        "longitude": 37.62,
+        "genres": "rock;pop",
+        "artists": "Imagine Dragons;Queen",
+        "tracks": "Believer;Bohemian Rhapsody",
+        "city": "Moscow",
+        "gender": "male",
+        "status": "complicated",
+        "goal": "relationship"
+    },
+    {
+        "user_id": "d7131a8f-5f93-4e60-8f67-7e8b7b1ef83a",
+        "age": 24,
+        "latitude": 59.95,
+        "longitude": 30.33,
+        "genres": "hip-hop;rap",
+        "artists": "Kendrick Lamar;Drake",
+        "tracks": "HUMBLE.;God's Plan",
+        "city": "Saint Petersburg",
+        "gender": "female",
+        "status": "open",
+        "goal": "casual"
     }
 ]

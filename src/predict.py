@@ -9,21 +9,89 @@ from src.config import MAX_DISTANCE_KM, N
 from src.utils import preprocess_features, calculate_distance, create_user_pair
 
 
+def apply_rules(user_row: pd.Series, candidates_df: pd.DataFrame) -> pd.DataFrame:
+    user_goal = None
+    for goal in ['Friendship', 'Chat', 'Relationship', 'Casual']:
+        col = f'goal_{goal}'
+        if col in user_row.index and user_row[col] == 1:
+            user_goal = goal
+            break
+
+    user_status = None
+    for status in ['Single', 'Open', 'Complicated']:
+        col = f'status_{status}'
+        if col in user_row.index and user_row[col] == 1:
+            user_status = status
+            break
+
+    user_gender = None
+    for gender in ['Male', 'Female']:
+        col = f'gender_{gender}'
+        if col in user_row.index and user_row[col] == 1:
+            user_gender = gender
+            break
+
+    masks = []
+
+    if user_goal in ['Friendship', 'Chat']:
+        filtered = candidates_df.copy()
+    else:
+        status_cols = [col for col in ['status_Single', 'status_Open', 'status_Complicated'] if col in candidates_df.columns]
+
+        if user_goal == 'Relationship':
+            mask_status = pd.Series(False, index=candidates_df.index)
+            if 'status_Single' in status_cols:
+                mask_status |= candidates_df['status_Single']
+            if 'status_Open' in status_cols:
+                mask_status |= candidates_df['status_Open']
+            masks.append(mask_status)
+        elif user_goal == 'Casual':
+            mask_status = pd.Series(False, index=candidates_df.index)
+            for col in status_cols:
+                mask_status |= candidates_df[col]
+            masks.append(mask_status)
+
+        if user_goal == 'Relationship' and user_status == 'Complicated':
+            mask_goal = pd.Series(False, index=candidates_df.index)
+            if 'goal_Relationship' in candidates_df.columns:
+                mask_goal |= candidates_df['goal_Relationship']
+            if 'goal_Casual' in candidates_df.columns:
+                mask_goal |= candidates_df['goal_Casual']
+            masks.append(mask_goal)
+
+        if user_goal == 'Relationship' and user_gender is not None:
+            if user_gender == 'Male':
+                mask_gender = candidates_df.get('gender_Female', pd.Series(False, index=candidates_df.index))
+            elif user_gender == 'Female':
+                mask_gender = candidates_df.get('gender_Male', pd.Series(False, index=candidates_df.index))
+            else:
+                mask_gender = pd.Series(True, index=candidates_df.index)
+            masks.append(mask_gender)
+
+        if masks:
+            combined_mask = masks[0]
+            for m in masks[1:]:
+                combined_mask &= m
+            filtered = candidates_df[combined_mask].copy()
+        else:
+            filtered = candidates_df.copy()
+
+    if user_goal == 'Relationship' and 'goal_Relationship' in filtered.columns:
+        filtered['priority'] = filtered['goal_Relationship'].apply(lambda x: 1 if x == 1 else 0)
+    elif user_goal == 'Casual':
+        filtered['priority'] = filtered.apply(
+            lambda row: 1 if (row.get('goal_Casual', 0) == 1 or row.get('goal_Chat', 0) == 1) else 0, axis=1)
+    else:
+        filtered['priority'] = 0
+
+    if user_goal == 'Relationship' and user_status == 'Single':
+        cond = (filtered.get('goal_Relationship', 0) == 1) & (filtered.get('status_Single', 0) == 1)
+        filtered.loc[cond, 'priority'] = 2
+
+    return filtered
+
+
 def predict_matches(model, features_df, user_id, top_n=N, max_distance_km=MAX_DISTANCE_KM):
-    """
-    Predict top-N matches for a single user with distance filtering.
-
-    Parameters:
-    - models: Trained LightGBM models
-    - features_df: DataFrame with user features
-    - user_id: ID of the user for prediction (required)
-    - top_n: Number of recommendations per user
-    - max_distance_km: Maximum distance between users (in km)
-
-    Returns:
-    - DataFrame with top-N matches in order of processing
-    """
-
     features_encoded, _ = preprocess_features(features_df)
 
     if user_id not in features_encoded['user_id'].values:
@@ -59,22 +127,6 @@ def predict_matches(model, features_df, user_id, top_n=N, max_distance_km=MAX_DI
 
 
 def predict_cosine_similarity(model, features_df, interactions_df, user_id, top_n=5, max_distance_km=MAX_DISTANCE_KM):
-    """
-    - Uses supervised LightGBM model if interactions exist for the user.
-    - Uses unsupervised nearest neighbors based on features if no interactions exist.
-
-    Args:
-        model: trained LightGBM model
-        features_df: DataFrame with user features
-        interactions_df: DataFrame with interactions (user_id, target_user_id, liked)
-        user_id: int - user identifier
-        top_n: int - number of recommendations to return
-        max_distance_km: int - maximum allowed distance in kilometers
-
-    Returns:
-        DataFrame with columns ['user_id', 'target_user_id', 'score']
-    """
-
     user_interactions = interactions_df[interactions_df['user_id'] == user_id]
 
     features_encoded, _ = preprocess_features(features_df)
@@ -148,7 +200,6 @@ def predict(model, features_df, interactions_df, user_id, top_n=N, max_distance_
     if not user_interactions.empty:
         logging.info(f"User {user_id} имеет взаимодействия — используем supervised модель.")
         df = predict_matches(model, features_df, user_id, top_n, max_distance_km)
-        # Для supervised добавим вычисление расстояния (если надо)
         if not df.empty:
             user_lat = features_encoded.loc[features_encoded['user_id'] == user_id, 'latitude'].iloc[0]
             user_lon = features_encoded.loc[features_encoded['user_id'] == user_id, 'longitude'].iloc[0]
@@ -176,16 +227,23 @@ def predict(model, features_df, interactions_df, user_id, top_n=N, max_distance_
             logging.warning("Нет других пользователей для рекомендации.")
             return pd.DataFrame(columns=['user_id', 'target_user_id', 'score', 'distance'])
 
+        user_row = features_encoded[features_encoded['user_id'] == user_id].iloc[0]
+        others_filtered = apply_rules(user_row, others)
+
+        if others_filtered.empty:
+            logging.warning("Нет пользователей после применения правил фильтрации.")
+            return pd.DataFrame(columns=['user_id', 'target_user_id', 'score', 'distance'])
+
         sims = []
         user_lat = features_encoded.loc[features_encoded['user_id'] == user_id, 'latitude'].iloc[0]
         user_lon = features_encoded.loc[features_encoded['user_id'] == user_id, 'longitude'].iloc[0]
 
-        for idx, target_id in enumerate(others['user_id']):
-            other_vec = others.iloc[idx][music_cols].values
+        for idx, target_id in enumerate(others_filtered['user_id']):
+            other_vec = others_filtered.iloc[idx][music_cols].values
 
             sim = jaccard_score(user_vec, other_vec)
-            lat = others.iloc[idx]['latitude']
-            lon = others.iloc[idx]['longitude']
+            lat = others_filtered.iloc[idx]['latitude']
+            lon = others_filtered.iloc[idx]['longitude']
             dist = calculate_distance(user_lat, user_lon, lat, lon)
 
             sims.append({

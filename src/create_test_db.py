@@ -15,7 +15,7 @@ STATUS_MAP = {
     "open": Status.Open
 }
 GOAL_MAP = {
-    "dating": MatchIntent.Relationship,
+    "relationship": MatchIntent.Relationship,
     "casual": MatchIntent.Casual,
     "friendship": MatchIntent.Friendship,
     "chat": MatchIntent.Chat
