@@ -1,16 +1,11 @@
-﻿import os
-
-from dotenv import load_dotenv
-
-MODEL_PATH = './models/model.txt'
+﻿MODEL_PATH = './models/model.txt'
 FEATURES_PATH = './data/features.csv'
 INTERACTIONS_PATH = './data/interactions.csv'
 PREDICTIONS_PATH = './data/predictions.csv'
 GUID_MAPPING_PATH = './data/mapping.csv'
 
-load_dotenv(dotenv_path="vibematch.env")
 
-DATABASE_URL = os.getenv('DATABASE_URL')
+DATABASE_URL = 'postgresql://vibematch_user:supersecurepassword@ml.vibematch.orexi4.ru:5432/vibematch_db'
 SQL_DATABASE_URL = "sqlite:///./src/test.db"
 
 MODEL_PARAMS = {
